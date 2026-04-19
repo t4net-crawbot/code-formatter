@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code Forge — Format, Minify & Beautify Code</title>
+<meta name="description" content="Format, minify and beautify HTML, CSS, JavaScript, JSON and SQL. Zero tracking, zero deps, runs entirely in your browser.">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--accent2:#3fb950;--danger:#f85149;--warn:#d29922;--tab-bg:#0d1117;--tab-active:#161b22}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+header{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:20px;font-weight:600}
+header h1 span{color:var(--accent)}
+.badge{background:var(--accent);color:#000;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600}
+.tabs{display:flex;gap:2px;padding:8px 24px 0;background:var(--bg);border-bottom:1px solid var(--border)}
+.tab{padding:8px 16px;background:var(--tab-bg);border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;cursor:pointer;color:var(--muted);font-size:13px;transition:.15s}
+.tab:hover{color:var(--text)}
+.tab.active{background:var(--tab-active);color:var(--text);border-color:var(--border)}
+.main{display:grid;grid-template-columns:1fr 1fr;gap:0;height:calc(100vh - 100px)}
+.panel{display:flex;flex-direction:column;border-right:1px solid var(--border)}
+.panel:last-child{border-right:none}
+.panel-header{padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.panel-header h2{font-size:13px;color:var(--muted);font-weight:500}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+button{padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font-size:12px;transition:.15s;white-space:nowrap}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#000;border-color:var(--accent);font-weight:600}
+button.primary:hover{opacity:.85}
+button.danger{border-color:var(--danger);color:var(--danger)}
+textarea{flex:1;background:var(--bg);color:var(--text);border:none;padding:16px;font-family:'SF Mono',Monaco,Consolas,'Liberation Mono',monospace;font-size:13px;line-height:1.6;resize:none;outline:none;tab-size:2}
+textarea::placeholder{color:var(--muted)}
+.stats{padding:6px 16px;background:var(--surface);border-top:1px solid var(--border);font-size:11px;color:var(--muted);display:flex;gap:16px}
+.stats span{color:var(--accent2)}
+.options{padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:12px}
+.options label{display:flex;align-items:center;gap:4px;color:var(--muted)}
+.options select,.options input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-size:12px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--accent2);color:#000;padding:8px 20px;border-radius:8px;font-size:13px;font-weight:600;opacity:0;transition:.3s;pointer-events:none}
+.toast.show{opacity:1}
+@media(max-width:768px){.main{grid-template-columns:1fr;grid-template-rows:1fr 1fr;height:auto}.panel{border-right:none;border-bottom:1px solid var(--border)}.panel:last-child{border-bottom:none}textarea{min-height:250px}}
+</style>
+</head>
+<body>
+<header>
+<h1><span>⟐</span> Code Forge</h1>
+<span class="badge">HTML · CSS · JS · JSON · SQL</span>
+<div class="actions">
+<button onclick="loadSample()">Load Sample</button>
+<button onclick="share()" title="Share via URL">📋 Share</button>
+</div>
+</header>
+<div class="tabs" id="langTabs">
+<div class="tab active" data-lang="html" onclick="setLang('html',this)">HTML</div>
+<div class="tab" data-lang="css" onclick="setLang('css',this)">CSS</div>
+<div class="tab" data-lang="js" onclick="setLang('js',this)">JavaScript</div>
+<div class="tab" data-lang="json" onclick="setLang('json',this)">JSON</div>
+<div class="tab" data-lang="sql" onclick="setLang('sql',this)">SQL</div>
+</div>
+<div class="options">
+<label>Indent: <select id="indentSize" onchange="format()"><option value="2" selected>2 spaces</option><option value="4">4 spaces</option><option value="tab">Tab</option></select></label>
+<label><input type="checkbox" id="wrapLines" onchange="format()"> Word wrap</label>
+</div>
+<div class="main">
+<div class="panel">
+<div class="panel-header">
+<h2 id="inputLabel">Input — paste or type code</h2>
+<div class="actions">
+<button onclick="format()" class="primary">⟳ Format</button>
+<button onclick="minify()">▼ Minify</button>
+<button onclick="document.getElementById('input').value='';document.getElementById('output').value='';updateStats()">✕ Clear</button>
+</div>
+</div>
+<textarea id="input" placeholder="Paste your code here..." spellcheck="false" oninput="updateStats()"></textarea>
+<div class="stats" id="inputStats">Characters: <span>0</span> · Lines: <span>0</span> · Size: <span>0 B</span></div>
+</div>
+<div class="panel">
+<div class="panel-header">
+<h2 id="outputLabel">Output</h2>
+<div class="actions">
+<button onclick="copyOutput()">⎘ Copy</button>
+<button onclick="download()">⬇ Download</button>
+</div>
+</div>
+<textarea id="output" readonly spellcheck="false"></textarea>
+<div class="stats" id="outputStats">Characters: <span>0</span> · Lines: <span>0</span> · Size: <span>0 B</span> · <span id="ratio">0%</span> of input</div>
+</div>
+</div>
+<div class="toast" id="toast">Copied!</div>
+<script>
+let lang='html';
+const $=s=>document.getElementById(s);
+function setLang(l,el){lang=l;document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));el.classList.add('active');format()}
+function getIndent(){const v=$('indentSize').value;return v==='tab'?'\t':' '.repeat(+v)}
+function showToast(m){const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1500)}
+function updateStats(){
+  const inp=$('input').value,out=$('output').value;
+  setStats('inputStats',inp);
+  setStats('outputStats',out);
+  if(inp.length&&out.length){const r=(out.length/inp.length*100).toFixed(1);$('ratio').textContent=r+'%'}
+  else $('ratio').textContent='—'
+}
+function setStats(id,s){const el=$(id);const spans=el.querySelectorAll('span');spans[0].textContent=s.length;spans[1].textContent=s?s.split('\n').length:0;spans[2].textContent=formatBytes(new Blob([s]).size)}
+function formatBytes(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';return(b/1048576).toFixed(1)+' MB'}
+function copyOutput(){navigator.clipboard.writeText($('output').value);showToast('Copied to clipboard!')}
+function download(){const b=new Blob([$('output').value],{type:'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.href=URL.createObjectURL(b);a.download='formatted.'+ext();a.click()}
+function ext(){return{html:'html',css:'css',js:'js',json:'json',sql:'sql'}[lang]}
+
+// Formatter/Minifier implementations
+function format(){const code=$('input').value;if(!code)return;let out='';try{switch(lang){case'json':out=fmtJSON(code);break;case'html':out=fmtHTML(code);break;case'css':out=fmtCSS(code);break;case'js':out=fmtJS(code);break;case'sql':out=fmtSQL(code);break}}catch(e){out='/* Error: '+e.message+' */\n'+code}$('output').value=out;updateStats()}
+function minify(){const code=$('input').value;if(!code)return;let out='';try{switch(lang){case'json':out=JSON.stringify(JSON.parse(code));break;case'html':out=code.replace(/>\s+</g,'><').replace(/\s+/g,' ').trim();break;case'css':out=minCSS(code);break;case'js':out=minJS(code);break;case'sql':out=code.replace(/\s+/g,' ').replace(/\s*([,;()])\s*/g,'$1').trim();break}}catch(e){out=code}$('output').value=out;updateStats()}
+
+function fmtJSON(s){return JSON.stringify(JSON.parse(s),null,getIndent())}
+
+function fmtHTML(s){
+  const ind=getIndent();let level=0;let out='';const tokens=s.replace(/</g,'\n<').replace(/>/g,'>\n').split('\n').map(t=>t.trim()).filter(Boolean);
+  const selfClose=/^<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\b/i;
+  const closing=/^<\//;const opening=/^<[a-zA-Z]/;const comment=/^<!--/;
+  tokens.forEach(t=>{
+    if(closing.test(t))level=Math.max(0,level-1);
+    out+=ind.repeat(level)+t+'\n';
+    if(opening.test(t)&&!selfClose.test(t)&&!closing.test(t)&&!comment.test(t)&&!/\/\s*>$/.test(t))level++;
+  });
+  return out.trim();
+}
+
+function fmtCSS(s){
+  const ind=getIndent();
+  // Split on { } and ;
+  const normalized=s.replace(/\s+/g,' ').trim();
+  let out='';let i=0;let level=0;
+  // Simple state machine
+  const parts=normalized.split(/([{};])/);
+  parts.forEach(p=>{
+    p=p.trim();if(!p)return;
+    if(p==='{' ){out+=' {\n';level++}
+    else if(p==='}'){level=Math.max(0,level-1);out+=ind.repeat(level)+'}\n'}
+    else if(p==';'){out+';\n'===undefined?out+=';\n':out+=';\n'}
+    else{out+=ind.repeat(level)+p}
+  });
+  // Cleanup: fix property formatting
+  out=out.replace(/([a-zA-Z-]+)\s*:\s*/g,'$1: ').replace(/;\n\s*}/g,';\n}');
+  return out.trim();
+}
+
+function fmtJS(s){
+  const ind=getIndent();
+  // Simple JS formatter - handles common patterns
+  let code=s.replace(/\r\n/g,'\n');
+  // Normalize whitespace
+  code=code.replace(/[ \t]+/g,' ');
+  // Split into lines and indent based on braces
+  let level=0;let out='';
+  const lines=code.split('\n');
+  lines.forEach(line=>{
+    let trimmed=line.trim();if(!trimmed){out+='\n';return}
+    // Decrease for closing braces
+    if(trimmed.startsWith('}')||trimmed.startsWith(']')||trimmed.startsWith(')'))level=Math.max(0,level-1);
+    out+=ind.repeat(level)+trimmed+'\n';
+    // Count brace changes
+    const opens=(trimmed.match(/[{(\[]/g)||[]).length;
+    const closes=(trimmed.match(/[})\]]/g)||[]).length;
+    level+=opens-closes;
+    if(trimmed.endsWith('{')||trimmed.endsWith('[')||trimmed.endsWith('(')){}// already handled
+    level=Math.max(0,level);
+  });
+  return out.trim();
+}
+
+function fmtSQL(s){
+  const ind=getIndent();const kw=['SELECT','FROM','WHERE','AND','OR','JOIN','LEFT JOIN','RIGHT JOIN','INNER JOIN','OUTER JOIN','FULL JOIN','CROSS JOIN','ON','GROUP BY','ORDER BY','HAVING','LIMIT','OFFSET','INSERT INTO','VALUES','UPDATE','SET','DELETE FROM','CREATE TABLE','ALTER TABLE','DROP TABLE','CREATE INDEX','UNION','UNION ALL','EXCEPT','INTERSECT','WITH','AS','CASE','WHEN','THEN','ELSE','END','DISTINCT','EXISTS','BETWEEN','IN','NOT','IS','LIKE','NULL'];
+  let code=s.replace(/\s+/g,' ').trim();
+  // Uppercase keywords
+  kw.forEach(k=>{const re=new RegExp('\\b'+k.replace(/ /g,'\\s+')+'\\b','gi');code=code.replace(re,k)});
+  // Break on major keywords
+  const majors=['SELECT','FROM','WHERE','JOIN','LEFT JOIN','RIGHT JOIN','INNER JOIN','GROUP BY','ORDER BY','HAVING','LIMIT','UNION','INSERT INTO','UPDATE','DELETE FROM','CREATE TABLE','WITH'];
+  majors.forEach(k=>{const re=new RegExp('\\b'+k.replace(/ /g,'\\s+')+'\\b','g');code=code.replace(re,'\n'+ind+k)});
+  // Indent AND/OR
+  code=code.replace(/\bAND\b/g,'\n'+ind+ind+'AND');
+  code=code.replace(/\bOR\b/g,'\n'+ind+ind+'OR');
+  return code.trim();
+}
+
+function minCSS(s){return s.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\s+/g,' ').replace(/\s*([{:;,}])\s*/g,'$1').replace(/;}/g,'}').trim()}
+function minJS(s){return s.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/.*$/gm,'').replace(/\s+/g,' ').replace(/\s*([{}();,=+\-*/<>!&|?:])\s*/g,'$1').trim()}
+
+const samples={
+html:'<!DOCTYPE html><html><head><title>Test</title><style>body{color:red;margin:0;padding:0}h1{font-size:24px}</style></head><body><div class="container"><h1>Hello World</h1><p>This is a <strong>test</strong> page.</p><ul><li>Item 1</li><li>Item 2</li><li>Item 3</li></ul></div></body></html>',
+css:'body{color:#333;font-family:sans-serif;margin:0;padding:0}.container{max-width:1200px;margin:0 auto;padding:20px}.header{background:#1a1a2e;color:white;padding:1rem 2rem;display:flex;justify-content:space-between;align-items:center}.nav a{color:white;text-decoration:none;margin-left:1rem}.nav a:hover{text-decoration:underline}.btn{padding:8px 16px;border-radius:4px;border:none;cursor:pointer}.btn-primary{background:#007bff;color:white}.btn-secondary{background:#6c757d;color:white}@media(max-width:768px){.container{padding:10px}.header{flex-direction:column}}',
+js:'function fetchData(url){const options={method:"GET",headers:{"Content-Type":"application/json"}};fetch(url,options).then(response=>{if(!response.ok){throw new Error("HTTP error "+response.status)}return response.json()}).then(data=>{const results=data.filter(item=>item.active===true);results.forEach(item=>{console.log(item.name,item.score)});return results}).catch(error=>{console.error("Failed:",error)})}const items=[1,2,3,4,5].map(n=>n*2).filter(n=>n>4).reduce((a,b)=>a+b,0);console.log(items)',
+json:'{"name":"Code Forge","version":"1.0","features":["format","minify","beautify"],"settings":{"indent":2,"wrap":false,"languages":["html","css","js","json","sql"]},"stats":{"users":1250,"rating":4.8,"downloads":15000},"author":{"name":"t4net","url":"https://github.com/t4net-crawbot"}}',
+sql:'select u.id, u.name, u.email, o.total from users u left join orders o on u.id = o.user_id where u.active = 1 and o.created_at > "2025-01-01" and o.total > 100 group by u.id, u.name, u.email order by o.total desc limit 50'
+};
+function loadSample(){$('input').value=samples[lang]||samples.html;format()}
+function share(){const c=btoa(unescape(encodeURIComponent($('input').value)));const u=location.href.split('?')[0]+'?l='+lang+'&c='+c;navigator.clipboard.writeText(u);showToast('Share URL copied!')}
+// Load from URL params
+(function(){const p=new URLSearchParams(location.search);if(p.has('l')&&p.has('c')){lang=p.get('l');$('input').value=decodeURIComponent(escape(atob(p.get('c'))));document.querySelectorAll('.tab').forEach(t=>{t.classList.toggle('active',t.dataset.lang===lang)});format()}})();
+</script>
+</body>
+</html>
